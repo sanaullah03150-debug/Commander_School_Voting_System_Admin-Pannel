@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Galactic Academy - Admin Control Center</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <style>
+        :root {
+            --neon-blue: #00d4ff;
+            --electric-purple: #b347ea;
+            --cyber-green: #00ff88;
+            --plasma-red: #ff3860;
+            --deep-space: #050510;
+            --glass-bg: rgba(10,15,40,0.7);
+            --glass-border: rgba(0,212,255,0.3);
+            --text-primary: #e0e8ff;
+            --font-main: 'Segoe UI', 'Orbitron', sans-serif;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:var(--font-main); background:var(--deep-space); color:var(--text-primary); overflow-x:hidden; }
+        #bg-canvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; }
+        .glass-card {
+            background:var(--glass-bg); border:1px solid var(--glass-border); border-radius:16px;
+            padding:20px; backdrop-filter:blur(20px); box-shadow:0 0 30px rgba(0,212,255,0.3);
+            margin-bottom:16px;
+        }
+        .btn-holo {
+            display:inline-block; padding:10px 24px; border-radius:30px; font-weight:600;
+            cursor:pointer; border:1px solid var(--neon-blue); background:rgba(0,212,255,0.1);
+            color:var(--neon-blue); transition:all 0.3s;
+        }
+        .btn-holo:hover { box-shadow:0 0 25px rgba(0,212,255,0.5); }
+        .btn-holo.danger { border-color:var(--plasma-red); color:var(--plasma-red); background:rgba(255,56,96,0.1); }
+        .btn-holo.danger:hover { box-shadow:0 0 25px rgba(255,56,96,0.5); }
+        .top-nav {
+            display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+            padding:12px 20px; background:rgba(10,15,40,0.9); border-bottom:1px solid var(--glass-border);
+            position:sticky; top:0; z-index:100;
+        }
+        .main-container { padding:20px; max-width:1400px; margin:0 auto; }
+        .admin-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px,1fr)); gap:16px; }
+        table { width:100%; border-collapse:collapse; color:var(--text-primary); }
+        th, td { padding:8px; border-bottom:1px solid rgba(255,255,255,0.1); text-align:left; }
+        input, select, textarea {
+            background:rgba(10,20,50,0.8); border:1px solid var(--glass-border); color:#fff;
+            padding:10px; border-radius:8px; width:100%; margin:6px 0; font-family:var(--font-main);
+        }
+    </style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+<div class="scan-line" style="position:fixed; top:0; left:0; width:100%; height:2px; background:rgba(0,212,255,0.3); animation:scan 4s linear infinite; pointer-events:none;"></div>
+
+<!-- LOGIN -->
+<div id="screen-login" style="display:flex; align-items:center; justify-content:center; min-height:100vh;">
+    <div class="glass-card" style="width:400px; text-align:center;">
+        <h2>🛡️ Admin Access</h2>
+        <input type="email" id="admin-email" placeholder="Admin Email">
+        <input type="password" id="admin-password" placeholder="Password">
+        <button class="btn-holo" onclick="adminLogin()">⚡ Enter Control Center</button>
+    </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="screen-app" style="display:none;">
+    <nav class="top-nav">
+        <span style="font-size:1.2rem; background:linear-gradient(135deg,var(--neon-blue),var(--electric-purple)); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">🌌 ADMIN GALACTIC OS</span>
+        <div>
+            <button class="btn-holo" onclick="showSection('dashboard')">📊 Dashboard</button>
+            <button class="btn-holo" onclick="showSection('candidates')">👥 Candidates</button>
+            <button class="btn-holo" onclick="showSection('users')">👤 Users</button>
+            <button class="btn-holo" onclick="showSection('results')">🏆 Results</button>
+            <button class="btn-holo" onclick="showSection('settings')">⚙️ Settings</button>
+            <button class="btn-holo" onclick="auth.signOut(); location.reload();">🚪 Exit</button>
+        </div>
+    </nav>
+    <div class="main-container">
+        <div id="section-dashboard">
+            <h2>📡 Galactic Command</h2>
+            <div class="admin-grid">
+                <div class="glass-card"><h3>Total Votes</h3><div style="font-size:2rem;" id="admin-total-votes">0</div></div>
+                <div class="glass-card"><h3>Turnout</h3><div id="admin-turnout">0%</div></div>
+                <div class="glass-card"><h3>AI Alert</h3><p id="ai-alert">System nominal</p></div>
+            </div>
+        </div>
+        <div id="section-candidates" style="display:none;">
+            <h2>👥 Candidate Management</h2>
+            <div class="glass-card">
+                <h3>Add Candidate</h3>
+                <input id="cand-name" placeholder="Name">
+                <input id="cand-class" placeholder="Class (e.g., 12-A)">
+                <select id="cand-house"><option>Blue</option><option>Red</option><option>Yellow</option><option>Green</option></select>
+                <select id="cand-category"><option>headboy</option><option>headgirl</option><option>deputyheadboy</option><option>deputyheadgirl</option><option>housecaptain</option></select>
+                <input id="cand-motto" placeholder="Motto">
+                <input id="cand-emoji" placeholder="Emoji (e.g., 🦅)">
+                <input type="file" id="cand-photo" accept="image/*">
+                <button class="btn-holo" onclick="addCandidate()">➕ Add Candidate</button>
+            </div>
+            <div id="candidate-list"></div>
+        </div>
+        <div id="section-users" style="display:none;">
+            <h2>👤 User Overview</h2>
+            <div id="user-list"></div>
+        </div>
+        <div id="section-results" style="display:none;">
+            <h2>🏆 Live Leaderboard</h2>
+            <div id="admin-results"></div>
+        </div>
+        <div id="section-settings" style="display:none;">
+            <h2>⚙️ Election Settings</h2>
+            <div class="glass-card">
+                <label>Election Start: <input type="datetime-local" id="elec-start"></label>
+                <label>Election End: <input type="datetime-local" id="elec-end"></label>
+                <button class="btn-holo" onclick="updateSettings()">💾 Save Settings</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyCEcA4unrrHogy5ds_WvXp45EmJrzWaAB0",
+        authDomain: "commander-3c4df.firebaseapp.com",
+        projectId: "commander-3c4df",
+        storageBucket: "commander-3c4df.firebasestorage.app",
+        messagingSenderId: "97352756651",
+        appId: "1:97352756651:web:66b26d71c5f4d417a5b6ee"
+    };
+    const IMGBB_KEY = 'f123fbf89862e57d0724fba49350a884';
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    let currentAdmin = null;
+
+    // 3D background
+    const canvas = document.getElementById('bg-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    cam.position.z = 30;
+    const starGeom = new THREE.BufferGeometry();
+    const pos = new Float32Array(1400 * 3);
+    for (let i = 0; i < 1400; i++) { pos[i*3]=(Math.random()-0.5)*85; pos[i*3+1]=(Math.random()-0.5)*55; pos[i*3+2]=(Math.random()-0.5)*45; }
+    starGeom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const stars = new THREE.Points(starGeom, new THREE.PointsMaterial({ color: 0x88ccff, size: 0.07, blending: THREE.AdditiveBlending }));
+    scene.add(stars);
+    function anim() { requestAnimationFrame(anim); stars.rotation.y += 0.0002; renderer.render(scene, cam); }
+    anim();
+    window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, window.innerHeight); cam.aspect = window.innerWidth/window.innerHeight; cam.updateProjectionMatrix(); });
+
+    async function adminLogin() {
+        const email = document.getElementById('admin-email').value;
+        const pass = document.getElementById('admin-password').value;
+        try {
+            const cred = await auth.signInWithEmailAndPassword(email, pass);
+            const userDoc = await db.collection('users').doc(cred.user.uid).get();
+            if (!userDoc.exists || userDoc.data().role !== 'admin') {
+                alert('Access denied: Not an admin account.');
+                await auth.signOut();
+                return;
+            }
+            currentAdmin = { uid: cred.user.uid, ...userDoc.data() };
+            document.getElementById('screen-login').style.display = 'none';
+            document.getElementById('screen-app').style.display = 'block';
+            showSection('dashboard');
+        } catch (e) { alert('Login failed: ' + e.message); }
+    }
+
+    function showSection(section) {
+        ['dashboard','candidates','users','results','settings'].forEach(s => {
+            document.getElementById('section-'+s).style.display = s === section ? 'block' : 'none';
+        });
+        if (section === 'dashboard') loadDashboard();
+        if (section === 'candidates') loadCandidates();
+        if (section === 'users') loadUsers();
+        if (section === 'results') loadResults();
+        if (section === 'settings') loadSettings();
+    }
+
+    async function loadDashboard() {
+        const snap = await db.collection('candidates').get();
+        const total = snap.docs.reduce((s, d) => s + (d.data().votes || 0), 0);
+        document.getElementById('admin-total-votes').textContent = total;
+        document.getElementById('admin-turnout').textContent = Math.min(100, Math.floor(total / 20)) + '%';
+        document.getElementById('ai-alert').textContent = total > 500 ? 'High turnout alert!' : 'System nominal';
+    }
+
+    async function loadCandidates() {
+        const snap = await db.collection('candidates').get();
+        const list = document.getElementById('candidate-list');
+        list.innerHTML = snap.docs.map(d => {
+            const data = d.data();
+            return `<div class="glass-card" style="display:flex; justify-content:space-between; align-items:center;">
+                <div><b>${data.name}</b> (${data.category}) - ${data.house} - ${data.votes} votes</div>
+                <button class="btn-holo danger" onclick="deleteCandidate('${d.id}')">🗑️ Delete</button>
+            </div>`;
+        }).join('');
+    }
+
+    async function addCandidate() {
+        const name = document.getElementById('cand-name').value;
+        const cls = document.getElementById('cand-class').value;
+        const house = document.getElementById('cand-house').value;
+        const category = document.getElementById('cand-category').value;
+        const motto = document.getElementById('cand-motto').value;
+        const emoji = document.getElementById('cand-emoji').value;
+        const photoFile = document.getElementById('cand-photo').files[0];
+        if (!name || !cls) return alert('Name and class are required.');
+        let photoURL = '';
+        if (photoFile) {
+            const form = new FormData(); form.append('image', photoFile);
+            try {
+                const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: form });
+                const data = await res.json();
+                if (data.success) photoURL = data.data.url;
+            } catch(e) { alert('Photo upload failed'); return; }
+        }
+        await db.collection('candidates').add({
+            name, class: cls, house, category, motto, emoji: emoji || '👤', photoURL, votes: 0
+        });
+        loadCandidates();
+        // Clear form
+        ['cand-name','cand-class','cand-motto','cand-emoji'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('cand-photo').value = '';
+    }
+
+    async function deleteCandidate(id) {
+        if (confirm('Delete this candidate?')) {
+            await db.collection('candidates').doc(id).delete();
+            loadCandidates();
+        }
+    }
+
+    async function loadUsers() {
+        const snap = await db.collection('users').get();
+        document.getElementById('user-list').innerHTML = snap.docs.map(d => {
+            const u = d.data();
+            return `<div class="glass-card">
+                <b>${u.email}</b> (${u.role}) - House: ${u.house} | Weight: ${u.voteWeight || 1}
+                ${u.parentOf ? ` | Parent of: ${u.parentOf}` : ''}
+                ${u.teacherClass ? ` | Class: ${u.teacherClass}` : ''}
+            </div>`;
+        }).join('');
+    }
+
+    async function loadResults() {
+        const snap = await db.collection('candidates').orderBy('votes', 'desc').get();
+        document.getElementById('admin-results').innerHTML = snap.docs.map((d, i) => {
+            const c = d.data();
+            return `<div style="display:flex; align-items:center; gap:12px; padding:8px; border-bottom:1px solid rgba(255,255,255,0.05);">
+                <span style="font-size:1.4rem;">${i+1}</span>
+                ${c.photoURL ? `<img src="${c.photoURL}" style="width:35px; height:35px; border-radius:50%; object-fit:cover;">` : (c.emoji || '👤')}
+                <span style="flex:1;">${c.name}</span>
+                <span style="color:var(--neon-blue);">${c.votes} votes</span>
+            </div>`;
+        }).join('');
+    }
+
+    async function loadSettings() {
+        const doc = await db.collection('settings').doc('election').get();
+        if (doc.exists) {
+            document.getElementById('elec-start').value = doc.data().start || '';
+            document.getElementById('elec-end').value = doc.data().end || '';
+        }
+    }
+
+    async function updateSettings() {
+        const start = document.getElementById('elec-start').value;
+        const end = document.getElementById('elec-end').value;
+        await db.collection('settings').doc('election').set({ start, end }, { merge: true });
+        alert('Settings saved.');
+    }
+</script>
+</body>
+</html>
